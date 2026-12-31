@@ -1,0 +1,178 @@
+{
+  "name": "independent placement validation",
+  "version": "iv1",
+  "purpose": "Validate the capacity-referenced evaluation procedure on generated placement instances that are independent of the smart-city scenario. Placement algorithms and the two-stage reference solver only; no YAFS.",
+  "scope_note": "CPU and RAM demands and node capacities are varied, so this is a validation of the general static placement model (single-node services, fog CPU+RAM admission, unrestricted cloud), not of the fixed DET profile.",
+  "master_seed": 20261108,
+  "instances": 300,
+  "instance_seed_rule": "stable_seed(master_seed, 'iv1', index, 'instance') with stable_seed = first 4 bytes of SHA-256 of '|'.join(parts)",
+  "regimes": {
+    "rule": "index % 3: 0 = loose, 1 = near capacity, 2 = capacity shortage (100 instances each)",
+    "load_ratio_ranges": {
+      "loose": [
+        0.3,
+        0.6
+      ],
+      "near": [
+        0.8,
+        1.0
+      ],
+      "shortage": [
+        1.1,
+        1.6
+      ]
+    },
+    "load_ratio_definition": "sum of service CPU demand / sum of fog node IPT; all request rates are scaled by one common factor to reach the drawn ratio"
+  },
+  "topology": {
+    "tiers": "L1 -> L2 -> L3 -> one CLOUD; each L1 attaches to a uniformly random L2, each L2 to a uniformly random L3, every L3 to the cloud; no lateral links",
+    "counts": {
+      "L1": [
+        8,
+        30
+      ],
+      "L2": [
+        2,
+        10
+      ],
+      "L3": [
+        1,
+        3
+      ]
+    },
+    "ipt_ranges_per_node": {
+      "L1": [
+        500,
+        1500
+      ],
+      "L2": [
+        1000,
+        3000
+      ],
+      "L3": [
+        3000,
+        9000
+      ]
+    },
+    "ram_choices_mb": {
+      "L1": [
+        2048,
+        4096,
+        8192
+      ],
+      "L2": [
+        4096,
+        8192
+      ],
+      "L3": [
+        16384,
+        32768
+      ]
+    },
+    "cloud": {
+      "IPT": 24000,
+      "RAM": 131072,
+      "admission": "unrestricted"
+    },
+    "links": {
+      "fog": {
+        "BW_mbps": 610,
+        "PR_ms": 0.75
+      },
+      "L3_cloud": {
+        "BW_mbps": 405,
+        "PR_ms": 28.75
+      }
+    },
+    "note": "counts drawn uniformly (integers, inclusive); IPT uniform per node; RAM uniform choice per node"
+  },
+  "services": {
+    "count": [
+      20,
+      80
+    ],
+    "source": "uniformly random L1 node",
+    "instructions_per_request": [
+      30000,
+      150000
+    ],
+    "ram_choices_mb": [
+      128,
+      256,
+      512,
+      1024
+    ],
+    "base_rate_distribution": "per instance, 'uniform' U[2,12] requests/s or 'lognormal' (median 6, sigma 0.5, clipped to [1,30]), chosen with probability 0.5",
+    "cpu_demand": "instructions * rate / 1000 (instructions/ms)",
+    "message_bytes": {
+      "request": 150000,
+      "response": 2000
+    },
+    "deadline_ms": 1000,
+    "deadline_note": "non-binding by design so that the instance tests capacity allocation; it still enters the predicted-miss term of the search objective"
+  },
+  "hotspots": {
+    "fraction_choices": [
+      0.1,
+      0.2,
+      0.3,
+      0.4
+    ],
+    "count": "round(fraction * services), at least 1",
+    "selection": "per instance with probability 0.5 'random' (uniform without replacement) or 'clustered' (services whose source L1 lies under randomly ordered L2 nodes, taken in that order until the count is reached; remaining slots filled uniformly)",
+    "rate_multiplier": [
+      1.5,
+      3.0
+    ],
+    "multiplier_note": "one multiplier per instance, drawn uniformly, applied to hotspot base rates before the common load scaling"
+  },
+  "algorithms": {
+    "evaluated": [
+      "Greedy",
+      "GreedyDesc",
+      "GreedyRand",
+      "MinLatency",
+      "MinLatencyDesc",
+      "MinLatencyRand",
+      "Nearest",
+      "GA",
+      "PSO",
+      "Random"
+    ],
+    "diagnostic": {
+      "Random_B1": "Random with a budget of 1 (one repaired random candidate)",
+      "Random_B100": "Random with a budget of 100"
+    },
+    "implementation": "runner.search.optimize, unchanged from the main study (same objective, repair, and initialization)",
+    "search_budget": 3000,
+    "search_seed_rule": "stable_seed(master_seed, 'iv1', index, algorithm)"
+  },
+  "reference": {
+    "solver": "analysis.exact_placement.optimal_cloud_use (scipy.optimize.milp / HiGHS), unchanged",
+    "stage1": "minimize number of cloud-hosted hotspot services",
+    "stage2": "minimize total cloud request rate with the stage-1 optimum fixed",
+    "mip_rel_gap": 0.0,
+    "acceptance": "a hotspot-count gap is reported only when stage 1 is optimal and its allocation passes the independent feasibility check; the excess cloud request rate is reported only when stage 2 is also optimal and verified; otherwise the instance or metric is reported as not certified",
+    "time_limit_s_stage1": 600,
+    "time_limit_s_stage2": 60
+  },
+  "reporting": [
+    "hotspot cloud count and gap to certified optimum",
+    "attainment share",
+    "total cloud services",
+    "cloud request rate and excess over the conditional stage-2 optimum",
+    "objective value",
+    "placement time",
+    "solver status and time"
+  ],
+  "selection_rule": "all generated instances are reported; no instance is excluded on the basis of algorithm outcomes; Desc failures are neither required nor sought",
+  "pilot": "12 instances with indices 1000-1011 (not part of the evaluation set) run before locking, only to check solver time and run time; the protocol may change only in solver time limits or instance sizes",
+  "amendments_after_pilot": [
+    {
+      "change": "stage-2 time limit 600 s -> 60 s (stage 1 unchanged at 600 s)",
+      "reason": "pilot indices 1000-1011: stage 1 was optimal in all 12 instances within seconds, whereas stage 2 needed 22-323 s in three capacity-shortage instances and reached the 600 s limit in one (index 1007); the primary metric depends only on stage 1",
+      "allowed_by": "pilot clause (solver time limits)"
+    }
+  ],
+  "execution_environment": "cloud container, Python 3.13, scipy 1.15.3 / numpy 2.2.6 / networkx 3.4.2 pinned to the main-study versions; pilot instances 1000-1001 produced identical allocations and optima on the device (Python 3.10) and in the container; placement and solver times are wall-clock times with two instance processes running in parallel on 2 vCPU"
+}

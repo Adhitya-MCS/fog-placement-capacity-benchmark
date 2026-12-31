@@ -1,0 +1,6 @@
+{
+  "protocol_sha256": "31cab36f7b8b1d75e45874cbd7a165426dd56acc8cca472657f2bc696acf644a",
+  "locked_at_utc": "2026-11-08T13:26:48.533152Z",
+  "evaluation_indices": "0-299",
+  "note": "Protocol locked after the pilot and before any evaluation instance (0-299) was generated or solved."
+}

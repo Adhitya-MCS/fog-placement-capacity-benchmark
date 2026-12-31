@@ -1,0 +1,130 @@
+{
+  "version": "baseline-v2",
+  "scenario": {
+    "manifest": {
+      "file": "data/cameras_CITYFLOW_EST.csv",
+      "sha256": "0be2cff9417b216c94ae4929cc3ea7162741eaa54efff454dba9eec32b68de05",
+      "cameras": 40,
+      "intersections": 10,
+      "zones": 4,
+      "note": "locations and grouping estimated from CityFlow Fig. 2; zones are synthetic"
+    },
+    "workload": {
+      "applications": 40,
+      "modules_per_application": 1,
+      "fps_per_camera": 10.0,
+      "requests_per_second": 400.0,
+      "arrival": "periodic, random initial phase per camera",
+      "deadline_ms": 200.0,
+      "deadline_measured": "from frame emission until the response returns",
+      "request_bytes": 150000,
+      "response_bytes": 2000,
+      "det_load_units": 93000,
+      "ram_per_det_mb": 300
+    },
+    "topology": {
+      "shape": "camera -> L1 -> L2 -> L3 -> cloud (tree; no lateral links)",
+      "nodes": {
+        "L1": 23,
+        "L2": 17,
+        "L3": 1,
+        "CLOUD": 1
+      },
+      "max_cameras_per_l1": 2,
+      "sizing_rho_max": 1.0,
+      "sizing_rule": "L1 per intersection group; L2 per zone from residual streams; L3 not counted in sizing",
+      "links": {
+        "L1-L2": {
+          "count": 23,
+          "bandwidth_mbit_s": 610.0,
+          "propagation_ms_one_way": 0.75
+        },
+        "L2-L3": {
+          "count": 17,
+          "bandwidth_mbit_s": 610.0,
+          "propagation_ms_one_way": 0.75
+        },
+        "L3-CLOUD": {
+          "count": 1,
+          "bandwidth_mbit_s": 405.0,
+          "propagation_ms_one_way": 28.75
+        }
+      }
+    },
+    "devices": {
+      "L1": {
+        "hw": "Raspberry Pi 5",
+        "ipt_inst_per_ms": 1000,
+        "ram_mb": 8192
+      },
+      "L2": {
+        "hw": "Jetson Orin Nano (CPU)",
+        "ipt_inst_per_ms": 1459,
+        "ram_mb": 8192
+      },
+      "L3": {
+        "hw": "Mini PC Ryzen 9 7940HS",
+        "ipt_inst_per_ms": 6031,
+        "ram_mb": 32768
+      },
+      "CLOUD": {
+        "hw": "AWS m8a.8xlarge",
+        "ipt_inst_per_ms": 23799,
+        "ram_mb": 131072
+      }
+    },
+    "latency_assumption": "measured ICMP latency midpoint treated as RTT; one-way propagation = RTT / 2",
+    "admission": {
+      "cpu": "static reservation cpu_rate = load x fps / 1000 must not exceed node IPT (100%)",
+      "ram": "sum of service RAM must not exceed node RAM",
+      "cloud": "not limited (compute and RAM assumed sufficient)"
+    },
+    "simulation": {
+      "emission_ms": 10000.0,
+      "drain_ms": 10000.0,
+      "placement": "static during simulation",
+      "routing": "shortest path (YAFS hop_aware)",
+      "link_model": "a link is held for transmission + propagation per message",
+      "cpu_model": "no CPU sharing between modules; each module processes one frame at a time"
+    },
+    "engine_sha256_of_yafs_files": "ffdc1e1efaee3a576aaa98099bf0ec6dd487b34c2fe5a21d0871d33d00b678b1"
+  },
+  "evaluation": {
+    "objective": "lexicographic: predicted deadline misses > cloud request-rate share > mean normalised latency > fog CPU imbalance",
+    "objective_scale_weights": {
+      "miss": 1000000.0,
+      "cloud": 1000.0,
+      "latency": 1.0,
+      "balance": 0.001
+    },
+    "algorithms": [
+      "Greedy",
+      "Nearest",
+      "MinLatency",
+      "GA",
+      "PSO",
+      "Random"
+    ],
+    "evaluation_budget": 3000,
+    "exploration": {
+      "seed": 101,
+      "runs": 10
+    },
+    "confirmation": {
+      "seed": 202,
+      "runs": 30
+    },
+    "targets": {
+      "ontime_target": 0.95,
+      "severe_below": 0.5
+    },
+    "metrics": [
+      "ontime_delivery_ratio",
+      "completion_ratio",
+      "requested_cloud_ratio",
+      "mean_completed_response_ms",
+      "p95_completed_response_ms (+ per tier)",
+      "unfinished = 1 - completion_ratio"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "Please cite the associated study and identify the version of this research artifact used."
+type: software
+title: "Evaluating Fog Service Placement against Capacity Bounds for Vehicle Detection under Concentrated Demand"
+version: "2026.12.30"
+authors:
+  - given-names: Adhitya
+    family-names: Nugraha
+  - given-names: Guruh Fajar
+    family-names: Shidik
+  - given-names: Heru
+    family-names: Suhartanto
+  - given-names: Aris
+    family-names: Marjuni
+  - given-names: Syarulnaziah
+    family-names: Anawar
+keywords:
+  - fog computing
+  - service placement
+  - video analytics
+  - YAFS
